@@ -190,7 +190,7 @@ body{font-family:var(--f);background:var(--bg);color:var(--text);height:100vh;he
 <body>
 
 <div class="hdr">
-  <div><div class="ttl">Lock-in Tracker</div><div class="sub">June – August 2026</div></div>
+  <div><div class="ttl">Lock-in Tracker</div><div class="sub" id="hdr-sub"></div></div>
   <div class="sync"><div class="dot off" id="dot"></div><span id="synclbl">Connecting...</span></div>
 </div>
 
@@ -202,6 +202,10 @@ body{font-family:var(--f);background:var(--bg);color:var(--text);height:100vh;he
 
 <!-- TAB 1: LEADERBOARD -->
 <div class="page on" id="page-lb">
+  <div style="padding:.6rem 1rem;border-bottom:.5px solid var(--border);flex-shrink:0;display:flex;align-items:center;gap:10px;">
+    <span style="font-size:12px;color:var(--text2);font-weight:500;">Season</span>
+    <select id="season-select-lb" onchange="setActiveSeason(this.value)" style="font-size:13px;font-weight:600;border:.5px solid var(--border2);border-radius:8px;padding:4px 10px;background:var(--bg);color:var(--text);font-family:var(--f);"></select>
+  </div>
   <div class="lb-wrap">
     <div class="lb-scroll">
       <div class="lb-grid" id="lb-grid"></div>
@@ -212,11 +216,19 @@ body{font-family:var(--f);background:var(--bg);color:var(--text);height:100vh;he
 
 <!-- TAB 2: COMPETITION -->
 <div class="page" id="page-comp">
+  <div style="padding:.75rem 1rem;border-bottom:.5px solid var(--border);flex-shrink:0;display:flex;align-items:center;gap:10px;">
+    <span style="font-size:12px;color:var(--text2);font-weight:500;">Season</span>
+    <select id="season-select" onchange="setCompSeason(this.value)" style="font-size:13px;font-weight:600;border:.5px solid var(--border2);border-radius:8px;padding:5px 10px;background:var(--bg);color:var(--text);font-family:var(--f);"></select>
+  </div>
   <div class="comp-wrap" id="comp-wrap"></div>
 </div>
 
 <!-- TAB 3: LOG -->
 <div class="page" id="page-log">
+  <div style="padding:.6rem 1rem;border-bottom:.5px solid var(--border);flex-shrink:0;display:flex;align-items:center;gap:10px;">
+    <span style="font-size:12px;color:var(--text2);font-weight:500;">Season</span>
+    <select id="season-select-log" onchange="setActiveSeason(this.value)" style="font-size:13px;font-weight:600;border:.5px solid var(--border2);border-radius:8px;padding:4px 10px;background:var(--bg);color:var(--text);font-family:var(--f);"></select>
+  </div>
   <div class="log-pick">
     <div class="log-pick-lbl">Who are you?</div>
     <div class="person-grid" id="person-grid"></div>
@@ -267,7 +279,14 @@ const PERSONS = [
   {name:'William',  l:'W',  color:'#ff6b35', bg:'#ffe8df'},
   {name:'Joakim',   l:'J',  color:'#64d2ff', bg:'#e0f8ff'},
 ];
-const MONTHS = [{y:2026,m:5,n:'June'},{y:2026,m:6,n:'July'},{y:2026,m:7,n:'August'}];
+const SEASONS = {
+  1: { label: 'Season 1', sub: 'Jun–Aug 2026',  months: [{y:2026,m:5,n:'June'},{y:2026,m:6,n:'July'},{y:2026,m:7,n:'August'}] },
+  2: { label: 'Season 2', sub: 'Sep–Nov 2026',  months: [{y:2026,m:8,n:'September'},{y:2026,m:9,n:'October'},{y:2026,m:10,n:'November'}] },
+  3: { label: 'Season 3', sub: 'Dec–Feb 2026/27',months: [{y:2026,m:11,n:'December'},{y:2027,m:0,n:'January'},{y:2027,m:1,n:'February'}] },
+  4: { label: 'Season 4', sub: 'Mar–May 2027',  months: [{y:2027,m:2,n:'March'},{y:2027,m:3,n:'April'},{y:2027,m:4,n:'May'}] },
+};
+let activeSeason = 2; // ← current active season
+let MONTHS = SEASONS[activeSeason].months;
 const CE = {gym:'🏋️',run:'🏃',other:'⚡'};
 const CL = {gym:'Gym',run:'Run',other:'Other'};
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -275,8 +294,9 @@ const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const today = new Date();
 const TS = ds(today.getFullYear(), today.getMonth(), today.getDate());
 
-let CU = 0, MD = null, SRPE = null, SCAT = null;
-let db = {};
+let CU = 0, MD = null, SRPE = null, SCAT = null, compSeason = 2;
+let dbByseason = {};
+let db = {}; // active db = dbByseason[activeSeason]
 let currentTab = 0;
 
 function dbk(pi,k){return pi+'_'+k;}
@@ -298,8 +318,16 @@ async function loadAll(){
     const res=await sbF('/rest/v1/workouts?select=*');
     if(!res.ok)throw new Error();
     const rows=await res.json();
-    db={};
-    rows.forEach(r=>{const k=dbk(r.person_index,r.day_key);if(!db[k])db[k]=[];db[k].push({id:r.id,rpe:r.rpe,cat:r.category});});
+
+    dbByseason={};
+    rows.forEach(r=>{
+      const k=dbk(r.person_index,r.day_key);
+      const s=r.season||1;
+      if(!dbByseason[s])dbByseason[s]={};
+      if(!dbByseason[s][k])dbByseason[s][k]=[];
+      dbByseason[s][k].push({id:r.id,rpe:r.rpe,cat:r.category});
+    });
+    db=dbByseason[activeSeason]||{};
     setSS('on');
   }catch(e){setSS('off');}
   render();
@@ -307,11 +335,14 @@ async function loadAll(){
 async function insertW(pi,key,rpe,cat){
   setSS('spin');
   try{
-    const res=await sbF('/rest/v1/workouts',{method:'POST',body:JSON.stringify({person_index:pi,day_key:key,rpe,category:cat})});
+    const res=await sbF('/rest/v1/workouts',{method:'POST',body:JSON.stringify({person_index:pi,day_key:key,rpe,category:cat,season:activeSeason})});
     if(!res.ok)throw new Error();
     const rows=await res.json();
-    const k=dbk(pi,key);if(!db[k])db[k]=[];
-    db[k].push({id:rows[0].id,rpe:rows[0].rpe,cat:rows[0].category});
+    if(!dbByseason[activeSeason])dbByseason[activeSeason]={};
+    const k=dbk(pi,key);
+    if(!dbByseason[activeSeason][k])dbByseason[activeSeason][k]=[];
+    dbByseason[activeSeason][k].push({id:rows[0].id,rpe:rows[0].rpe,cat:rows[0].category});
+    db=dbByseason[activeSeason];
     setSS('on');
   }catch(e){setSS('off');}
   render();if(MD&&MD.pi===pi&&MD.key===key)refreshList();
@@ -321,7 +352,10 @@ async function deleteW(id,pi,key){
   try{
     const res=await sbF('/rest/v1/workouts?id=eq.'+id,{method:'DELETE',headers:{'Prefer':'return=minimal'}});
     if(!res.ok)throw new Error();
-    const k=dbk(pi,key);db[k]=(db[k]||[]).filter(w=>w.id!==id);if(!db[k].length)delete db[k];
+    const k=dbk(pi,key);
+    const sdb=dbByseason[activeSeason]||{};
+    sdb[k]=(sdb[k]||[]).filter(w=>w.id!==id);if(!sdb[k].length)delete sdb[k];
+    db=sdb;
     setSS('on');
   }catch(e){setSS('off');}
   render();if(MD&&MD.pi===pi&&MD.key===key)refreshList();
@@ -449,7 +483,7 @@ function renderLogGrid(){
   h+='<div class="log-ch date-ch"></div>';
   h+='<div class="log-ch"><div class="log-ch-av" style="background:'+p.bg+';color:'+p.color+'">'+p.l+'</div><div class="log-ch-name">'+p.name+'</div><div class="log-ch-cnt">'+cnt(CU)+' sessions</div></div>';
   MONTHS.forEach(({y,m,n})=>{
-    h+='<div class="log-month date-col">'+n+'</div><div class="log-month">'+n+'</div>';
+    h+='<div class="log-month date-col">'+n.slice(0,3)+'</div><div class="log-month" style="font-size:11px;font-weight:600;color:var(--text2);padding:4px 8px;background:var(--bg2);border-bottom:.5px solid var(--border);">'+n+'</div>';
     for(let d=1;d<=dim(y,m);d++){
       const key=ds(y,m,d);const ws=gw(CU,key);const w=dow(y,m,d);const isWe=w===5||w===6;const isTd=key===TS;
       h+='<div class="log-date'+(isWe?' we':'')+(isTd?' td':'')+'"><div class="dd">'+DAYS[w]+'</div><div class="dn">'+d+'</div></div>';
@@ -461,10 +495,10 @@ function renderLogGrid(){
 
 
 // ── Competition ──
-function getMonthStats(pi, y, m) {
+function getMonthStats(pi, y, m, cdb) {
   let workouts = 0, rpe = 0;
   for (let d = 1; d <= dim(y, m); d++) {
-    const ws = gw(pi, ds(y, m, d));
+    const ws = (cdb[dbk(pi,ds(y,m,d))]||[]);
     workouts += ws.length;
     rpe += ws.reduce((s, w) => s + (w.rpe || 0), 0);
   }
@@ -474,11 +508,13 @@ function getMonthStats(pi, y, m) {
 function renderComp() {
   const el = document.getElementById('comp-wrap');
   let h = '';
+  const cdb = dbByseason[compSeason] || {};
+  const cMonths = SEASONS[compSeason].months;
 
   // ── Overall totals ──
   const overall = PERSONS.map((p, pi) => {
-    const ws_count = Object.entries(db).filter(([k]) => k.startsWith(pi + '_')).reduce((n, [, a]) => n + a.length, 0);
-    const rpe_sum = Object.entries(db).filter(([k]) => k.startsWith(pi + '_')).reduce((n, [, a]) => n + a.reduce((s, w) => s + (w.rpe || 0), 0), 0);
+    const ws_count = Object.entries(cdb).filter(([k]) => k.startsWith(pi + '_')).reduce((n, [, a]) => n + a.length, 0);
+    const rpe_sum = Object.entries(cdb).filter(([k]) => k.startsWith(pi + '_')).reduce((n, [, a]) => n + a.reduce((s, w) => s + (w.rpe || 0), 0), 0);
     return { ...p, pi, ws_count, rpe_sum };
   });
 
@@ -489,7 +525,7 @@ function renderComp() {
   const byRpe = [...overall].sort((a, b) => b.rpe_sum - a.rpe_sum);
 
   const wTrophies = ['🥇','🥈','🥉'];
-  function overallSection(title, sub, sorted, maxVal, valFn) {
+  function overallSection(title, sub, sorted, maxVal, valFn, cdb_inner) {
     let s = '<div class="comp-section">';
     s += '<div class="comp-section-hdr"><div class="comp-section-title">' + title + '</div><div class="comp-section-sub">' + sub + '</div></div>';
     s += '<div style="padding-bottom:12px;">';
@@ -510,12 +546,12 @@ function renderComp() {
     return s;
   }
 
-  h += overallSection('💪 Total Workouts', 'All time', byWs, maxWs, p => p.ws_count);
-  h += overallSection('⚡ Total RPE', 'Sum of all logged RPE', byRpe, maxRpe, p => p.rpe_sum);
+  h += overallSection('💪 Total Workouts', 'All time', byWs, maxWs, p => p.ws_count, cdb);
+  h += overallSection('⚡ Total RPE', 'Sum of all logged RPE', byRpe, maxRpe, p => p.rpe_sum, cdb);
 
   // Average RPE
   const withAvg = PERSONS.map((p, pi) => {
-    const allW = Object.entries(db)
+    const allW = Object.entries(cdb)
       .filter(([k]) => k.startsWith(pi + '_'))
       .flatMap(([, a]) => a.filter(w => w.rpe && w.rpe > 0));
     const avg = allW.length ? Math.round((allW.reduce((s, w) => s + w.rpe, 0) / allW.length) * 10) / 10 : 0;
@@ -543,8 +579,8 @@ function renderComp() {
   h += '</div></div>';
 
   // ── Per month ──
-  MONTHS.forEach(({ y, m, n }) => {
-    const monthStats = PERSONS.map((p, pi) => ({ ...p, pi, ...getMonthStats(pi, y, m) }));
+  cMonths.forEach(({ y, m, n }) => {
+    const monthStats = PERSONS.map((p, pi) => ({ ...p, pi, ...getMonthStats(pi, y, m, cdb) }));
     const mByWs  = [...monthStats].sort((a, b) => b.workouts - a.workouts);
     const mByRpe = [...monthStats].sort((a, b) => b.rpe - a.rpe);
     const mMaxWs  = Math.max(...monthStats.map(p => p.workouts), 1);
@@ -601,7 +637,47 @@ function renderComp() {
   el.innerHTML = h;
 }
 
+function setActiveSeason(s){
+  activeSeason = parseInt(s);
+  MONTHS = SEASONS[activeSeason].months;
+  db = dbByseason[activeSeason] || {};
+  // sync all season selects
+  ['lb','log'].forEach(id => {
+    const el = document.getElementById('season-select-'+id);
+    if(el) el.value = activeSeason;
+  });
+  updateHeader();
+  renderLeaderboard();
+  renderPersonGrid();
+  renderLogGrid();
+}
+
+function setCompSeason(s){
+  compSeason = parseInt(s);
+  renderComp();
+}
+
+function buildSeasonSelect(){
+  const opts = Object.entries(SEASONS).reverse().map(([k,v])=>
+    '<option value="'+k+'">'+v.label+' — '+v.sub+'</option>'
+  ).join('');
+  ['season-select','season-select-lb','season-select-log'].forEach(id => {
+    const el = document.getElementById(id);
+    if(!el) return;
+    const current = id === 'season-select' ? compSeason : activeSeason;
+    el.innerHTML = opts;
+    el.value = current;
+  });
+}
+
+function updateHeader(){
+  const s = SEASONS[activeSeason];
+  document.getElementById('hdr-sub').textContent = s.label + ' · ' + s.sub;
+}
+
 function render(){
+  updateHeader();
+  buildSeasonSelect();
   renderLeaderboard();
   renderComp();
   renderPersonGrid();
