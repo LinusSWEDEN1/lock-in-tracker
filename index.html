@@ -111,6 +111,10 @@ body{font-family:var(--f);background:var(--bg);color:var(--text);height:100vh;he
 .comp-bar-wrap{flex:1;background:var(--bg3);border-radius:4px;height:6px;overflow:hidden;}
 .comp-bar{height:100%;border-radius:4px;transition:width .3s;}
 .comp-val{font-size:11px;font-weight:600;color:var(--text);min-width:28px;text-align:right;}
+.seg{display:flex;background:var(--bg2);border-radius:9px;padding:2px;gap:2px;}
+.seg button{border:none;background:none;font-family:var(--f);font-size:11px;font-weight:600;color:var(--text2);padding:5px 10px;border-radius:7px;cursor:pointer;}
+.seg button.on{background:var(--bg);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12);}
+@media(prefers-color-scheme:dark){.seg button.on{background:var(--bg3);}}
 
 /* ══════════════════════════════════
    TAB 2 — LOG
@@ -324,7 +328,7 @@ const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const today = new Date();
 const TS = ds(today.getFullYear(), today.getMonth(), today.getDate());
 
-let CU = 0, MD = null, SRPE = null, SCAT = null, SSUB = null, compSeason = activeSeason;
+let CU = 0, MD = null, SRPE = null, SCAT = null, SSUB = null, compSeason = activeSeason, rateWin = '7d'; // consistency window: '7d' (default) or 'season'
 let dbByseason = {};
 let db = {}; // active db = dbByseason[activeSeason]
 let currentTab = 0;
@@ -621,7 +625,7 @@ function renderComp() {
   });
   h += '</div></div>';
 
-  // ── Season so far: days trained % and workouts per day ──
+  // ── Consistency: days trained % and workouts per day (last 7 days by default, or season so far) ──
   const elapsedKeys = [];
   let seasonDays = 0;
   cMonths.forEach(({ y, m }) => {
@@ -630,12 +634,30 @@ function renderComp() {
       if (new Date(y, m, d) <= today) elapsedKeys.push(ds(y, m, d)); // includes today
     }
   });
-  const nDays = elapsedKeys.length;
-  const span = nDays === seasonDays ? nDays + ' days' : nDays + ' days so far';
+  let winKeys, span, lookup;
+  if (rateWin === '7d') {
+    // 7 days ending today (or the season's last day if the season is over). Reads all seasons so early-season windows include the previous season's days.
+    const lastM = cMonths[cMonths.length - 1];
+    const sEnd = new Date(lastM.y, lastM.m + 1, 0);
+    const tDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const end = tDay < sEnd ? tDay : sEnd;
+    winKeys = [];
+    if (elapsedKeys.length) for (let i = 6; i >= 0; i--) {
+      const d = new Date(end.getFullYear(), end.getMonth(), end.getDate() - i);
+      winKeys.push(ds(d.getFullYear(), d.getMonth(), d.getDate()));
+    }
+    span = end < tDay ? 'final 7 days of season' : 'last 7 days';
+    lookup = (pi, k) => Object.values(dbByseason).reduce((acc, sdb) => acc.concat(sdb[dbk(pi, k)] || []), []);
+  } else {
+    winKeys = elapsedKeys;
+    span = elapsedKeys.length === seasonDays ? seasonDays + ' days' : elapsedKeys.length + ' days so far';
+    lookup = (pi, k) => cdb[dbk(pi, k)] || [];
+  }
+  const nDays = winKeys.length;
   const soFar = PERSONS.map((p, pi) => {
     let daysTrained = 0, wsSoFar = 0;
-    elapsedKeys.forEach(k => {
-      const a = cdb[dbk(pi, k)] || [];
+    winKeys.forEach(k => {
+      const a = lookup(pi, k);
       if (a.length) { daysTrained++; wsSoFar += a.length; }
     });
     return { ...p, pi, daysTrained, wsSoFar, pctDays: nDays ? Math.round(daysTrained / nDays * 100) : 0 };
@@ -643,6 +665,10 @@ function renderComp() {
   const byPct  = [...soFar].sort((a, b) => b.pctDays - a.pctDays);
   const byRate = [...soFar].sort((a, b) => b.wsSoFar - a.wsSoFar);
 
+  h += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:-.5rem;">'
+    + '<span style="font-size:12px;color:var(--text2);font-weight:500;">Consistency</span>'
+    + '<div class="seg"><button class="' + (rateWin === '7d' ? 'on' : '') + '" onclick="setRateWin(\'7d\')">Last 7 days</button>'
+    + '<button class="' + (rateWin === 'season' ? 'on' : '') + '" onclick="setRateWin(\'season\')">Season</button></div></div>';
   h += overallSection('📆 Days trained', nDays ? '% of ' + span : 'Season not started', byPct, 100, p => p.pctDays, cdb, p => p.pctDays + '%');
   h += overallSection('📈 Workouts per day', nDays ? 'Workouts / ' + span : 'Season not started', byRate, 1, p => p.wsSoFar, cdb, p => p.wsSoFar + '/' + nDays);
 
@@ -723,6 +749,11 @@ function setActiveSeason(s){
 
 function setCompSeason(s){
   compSeason = parseInt(s);
+  renderComp();
+}
+
+function setRateWin(w){
+  rateWin = w;
   renderComp();
 }
 
