@@ -167,7 +167,8 @@ body{font-family:var(--f);background:var(--bg);color:var(--text);height:100vh;he
 .wr{display:flex;align-items:center;gap:7px;background:var(--bg2);border-radius:9px;padding:7px 9px;}
 .wp{font-size:10px;font-weight:600;padding:2px 7px;border-radius:5px;flex-shrink:0;}
 .wp.gym{background:#eef;color:#446;}.wp.run{background:#efe;color:#363;}.wp.other{background:#fef;color:#636;}
-@media(prefers-color-scheme:dark){.wp.gym{background:#1a1a3a;color:#99b;}.wp.run{background:#0d2a0d;color:#7b7;}.wp.other{background:#2a1a2a;color:#b8b;}}
+.wp.swim{background:#e6f4ff;color:#0a5a8a;}.wp.spin{background:#fff1e6;color:#8a4a0a;}
+@media(prefers-color-scheme:dark){.wp.gym{background:#1a1a3a;color:#99b;}.wp.run{background:#0d2a0d;color:#7b7;}.wp.other{background:#2a1a2a;color:#b8b;}.wp.swim{background:#0a2233;color:#7bb8e0;}.wp.spin{background:#2e1d0a;color:#e0a86b;}}
 .wrpe{font-size:12px;font-weight:600;flex:1;}
 .wdel{background:none;border:none;cursor:pointer;color:var(--text2);font-size:18px;padding:0 3px;line-height:1;font-family:var(--f);}
 .empty{font-size:13px;color:var(--text2);text-align:center;padding:.75rem 0;}
@@ -177,7 +178,14 @@ body{font-family:var(--f);background:var(--bg);color:var(--text);height:100vh;he
 .cb{flex:1;padding:8px 3px;border-radius:9px;border:1.5px solid var(--border2);background:none;cursor:pointer;font-size:11px;font-weight:600;color:var(--text2);font-family:var(--f);transition:all .1s;display:flex;flex-direction:column;align-items:center;gap:2px;}
 .cb .ce{font-size:18px;}
 .cb.sgym{border-color:#446;background:#eef;color:#446;}.cb.srun{border-color:#363;background:#efe;color:#363;}.cb.sother{border-color:#636;background:#fef;color:#636;}
-@media(prefers-color-scheme:dark){.cb.sgym{background:#1a1a3a;color:#99b;border-color:#99b;}.cb.srun{background:#0d2a0d;color:#7b7;border-color:#7b7;}.cb.sother{background:#2a1a2a;color:#b8b;border-color:#b8b;}}
+.cb.sswim{border-color:#0a5a8a;background:#e6f4ff;color:#0a5a8a;}.cb.sspin{border-color:#8a4a0a;background:#fff1e6;color:#8a4a0a;}
+@media(prefers-color-scheme:dark){.cb.sgym{background:#1a1a3a;color:#99b;border-color:#99b;}.cb.srun{background:#0d2a0d;color:#7b7;border-color:#7b7;}.cb.sother{background:#2a1a2a;color:#b8b;border-color:#b8b;}.cb.sswim{background:#0a2233;color:#7bb8e0;border-color:#7bb8e0;}.cb.sspin{background:#2e1d0a;color:#e0a86b;border-color:#e0a86b;}}
+/* Run type sub-options (shown only when Run is selected) */
+.rs{display:none;margin-bottom:.75rem;}.rs.on{display:block;}
+.rs .cp{margin-bottom:0;}
+.sb{flex:1;padding:7px 3px;border-radius:9px;border:1.5px solid var(--border2);background:none;cursor:pointer;font-size:11px;font-weight:600;color:var(--text2);font-family:var(--f);transition:all .1s;}
+.sb.sel{border-color:#363;background:#efe;color:#363;}
+@media(prefers-color-scheme:dark){.sb.sel{background:#0d2a0d;color:#7b7;border-color:#7b7;}}
 .rp{display:flex;gap:5px;margin-bottom:.75rem;flex-wrap:wrap;}
 .rb{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--border2);background:none;cursor:pointer;font-size:12px;font-weight:600;color:var(--text);font-family:var(--f);}
 .rb.sel{color:#fff;border-color:transparent;}
@@ -250,7 +258,17 @@ body{font-family:var(--f);background:var(--bg);color:var(--text);height:100vh;he
     <div class="cp">
       <button class="cb" id="cb-gym"   onclick="selCat('gym')"  ><span class="ce">🏋️</span>Gym</button>
       <button class="cb" id="cb-run"   onclick="selCat('run')"  ><span class="ce">🏃</span>Run</button>
+      <button class="cb" id="cb-swim"  onclick="selCat('swim')" ><span class="ce">🏊</span>Swim</button>
+      <button class="cb" id="cb-spin"  onclick="selCat('spin')" ><span class="ce">🚴</span>Spin</button>
       <button class="cb" id="cb-other" onclick="selCat('other')"><span class="ce">⚡</span>Other</button>
+    </div>
+    <div class="rs" id="rs">
+      <span class="fl">Run type (optional)</span>
+      <div class="cp">
+        <button class="sb" id="sb-long"      onclick="selSub('long')">Slow long run</button>
+        <button class="sb" id="sb-intervals" onclick="selSub('intervals')">Intervals</button>
+        <button class="sb" id="sb-speed"     onclick="selSub('speed')">Speed</button>
+      </div>
     </div>
     <span class="fl">RPE 1–10 (optional)</span>
     <div class="rp" id="rp"></div>
@@ -285,16 +303,28 @@ const SEASONS = {
   3: { label: 'Season 3', sub: 'Dec–Feb 2026/27',months: [{y:2026,m:11,n:'December'},{y:2027,m:0,n:'January'},{y:2027,m:1,n:'February'}] },
   4: { label: 'Season 4', sub: 'Mar–May 2027',  months: [{y:2027,m:2,n:'March'},{y:2027,m:3,n:'April'},{y:2027,m:4,n:'May'}] },
 };
-let activeSeason = 2; // ← current active season
+// Default season = the one containing today's date (before season 1 → first, after the last → last)
+function seasonForDate(dt){
+  const y=dt.getFullYear(),m=dt.getMonth();
+  const keys=Object.keys(SEASONS).map(Number).sort((a,b)=>a-b);
+  for(const k of keys){if(SEASONS[k].months.some(mo=>mo.y===y&&mo.m===m))return k;}
+  const f=SEASONS[keys[0]].months[0];
+  return (y*12+m)<(f.y*12+f.m)?keys[0]:keys[keys.length-1];
+}
+let activeSeason = seasonForDate(new Date());
 let MONTHS = SEASONS[activeSeason].months;
-const CE = {gym:'🏋️',run:'🏃',other:'⚡'};
-const CL = {gym:'Gym',run:'Run',other:'Other'};
+const CE = {gym:'🏋️',run:'🏃',swim:'🏊',spin:'🚴',other:'⚡'};
+const CL = {gym:'Gym',run:'Run',swim:'Swim',spin:'Spin',other:'Other'};
+const CATS = ['gym','run','swim','spin','other'];
+const RUN_SUB = {long:'Slow long run',intervals:'Intervals',speed:'Speed'};
+function catBase(c){return c?String(c).split(':')[0]:c;}            // 'run:long' -> 'run'
+function catLabel(c){const b=catBase(c),s=c&&String(c).split(':')[1];return (CL[b]||'Other')+(s&&RUN_SUB[s]?' · '+RUN_SUB[s]:'');}
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
 const today = new Date();
 const TS = ds(today.getFullYear(), today.getMonth(), today.getDate());
 
-let CU = 0, MD = null, SRPE = null, SCAT = null, compSeason = 2;
+let CU = 0, MD = null, SRPE = null, SCAT = null, SSUB = null, compSeason = activeSeason;
 let dbByseason = {};
 let db = {}; // active db = dbByseason[activeSeason]
 let currentTab = 0;
@@ -372,6 +402,7 @@ function switchTab(t){
   document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('on',i===t));
   document.querySelectorAll('.page').forEach((el,i)=>el.classList.toggle('on',i===t));
   if(t===1)renderComp();
+  if(t===2)scrollLogToToday();
 }
 
 // ── Cell HTML ──
@@ -379,11 +410,11 @@ function cellHTML(ws){
   if(!ws.length)return'';
   const ck='<div class="ck"><svg viewBox="0 0 14 14"><polyline points="2,7 6,11 12,3"/></svg></div>';
   if(ws.length>1){
-    const cats=[...new Set(ws.map(w=>w.cat).filter(Boolean))];
+    const cats=[...new Set(ws.map(w=>catBase(w.cat)).filter(Boolean))];
     return ck+'<div class="multi">'+cats.slice(0,2).map(c=>CE[c]||'⚡').join('')+'×'+ws.length+'</div>';
   }
   const w=ws[0];
-  return ck+(w.rpe?'<div class="rpe-d" style="background:'+rc(w.rpe)+'">'+w.rpe+'</div>':'')+(w.cat?'<div class="cat-i">'+CE[w.cat]+'</div>':'');
+  return ck+(w.rpe?'<div class="rpe-d" style="background:'+rc(w.rpe)+'">'+w.rpe+'</div>':'')+(w.cat?'<div class="cat-i">'+(CE[catBase(w.cat)]||'⚡')+'</div>':'');
 }
 
 // ── Leaderboard ──
@@ -493,6 +524,18 @@ function renderLogGrid(){
   el.innerHTML=h;
 }
 
+// Center today's row in the log list (only acts if today is in the shown season)
+function scrollLogToToday(){
+  const wrap=document.querySelector('#page-log .log-wrap');
+  const cell=document.querySelector('#log-grid .log-date.td');
+  if(!wrap||!cell)return;
+  const hdr=document.querySelector('#log-grid .log-ch');
+  const hh=hdr?hdr.offsetHeight:0;
+  const wr=wrap.getBoundingClientRect(),cr=cell.getBoundingClientRect();
+  const target=wrap.scrollTop+(cr.top-wr.top)-hh-(wrap.clientHeight-hh-cr.height)/2;
+  wrap.scrollTop=Math.max(0,target);
+}
+
 
 // ── Competition ──
 function getMonthStats(pi, y, m, cdb) {
@@ -525,7 +568,7 @@ function renderComp() {
   const byRpe = [...overall].sort((a, b) => b.rpe_sum - a.rpe_sum);
 
   const wTrophies = ['🥇','🥈','🥉'];
-  function overallSection(title, sub, sorted, maxVal, valFn, cdb_inner) {
+  function overallSection(title, sub, sorted, maxVal, valFn, cdb_inner, fmtFn) {
     let s = '<div class="comp-section">';
     s += '<div class="comp-section-hdr"><div class="comp-section-title">' + title + '</div><div class="comp-section-sub">' + sub + '</div></div>';
     s += '<div style="padding-bottom:12px;">';
@@ -539,7 +582,7 @@ function renderComp() {
         + '<div style="font-size:12px;font-weight:500;color:var(--text);width:70px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + p.name + '</div>'
         + '<div style="flex:1;background:var(--bg3);border-radius:4px;height:5px;overflow:hidden;">'
         + '<div style="width:' + pct + '%;height:100%;background:' + p.color + ';border-radius:4px;"></div></div>'
-        + '<div style="font-size:12px;font-weight:700;color:' + p.color + ';min-width:32px;text-align:right;flex-shrink:0;">' + v + '</div>'
+        + '<div style="font-size:12px;font-weight:700;color:' + p.color + ';min-width:32px;text-align:right;flex-shrink:0;">' + (fmtFn ? fmtFn(p) : v) + '</div>'
         + '</div>';
     });
     s += '</div></div>';
@@ -577,6 +620,31 @@ function renderComp() {
       + '</div>';
   });
   h += '</div></div>';
+
+  // ── Season so far: days trained % and workouts per day ──
+  const elapsedKeys = [];
+  let seasonDays = 0;
+  cMonths.forEach(({ y, m }) => {
+    for (let d = 1; d <= dim(y, m); d++) {
+      seasonDays++;
+      if (new Date(y, m, d) <= today) elapsedKeys.push(ds(y, m, d)); // includes today
+    }
+  });
+  const nDays = elapsedKeys.length;
+  const span = nDays === seasonDays ? nDays + ' days' : nDays + ' days so far';
+  const soFar = PERSONS.map((p, pi) => {
+    let daysTrained = 0, wsSoFar = 0;
+    elapsedKeys.forEach(k => {
+      const a = cdb[dbk(pi, k)] || [];
+      if (a.length) { daysTrained++; wsSoFar += a.length; }
+    });
+    return { ...p, pi, daysTrained, wsSoFar, pctDays: nDays ? Math.round(daysTrained / nDays * 100) : 0 };
+  });
+  const byPct  = [...soFar].sort((a, b) => b.pctDays - a.pctDays);
+  const byRate = [...soFar].sort((a, b) => b.wsSoFar - a.wsSoFar);
+
+  h += overallSection('📆 Days trained', nDays ? '% of ' + span : 'Season not started', byPct, 100, p => p.pctDays, cdb, p => p.pctDays + '%');
+  h += overallSection('📈 Workouts per day', nDays ? 'Workouts / ' + span : 'Season not started', byRate, 1, p => p.wsSoFar, cdb, p => p.wsSoFar + '/' + nDays);
 
   // ── Per month ──
   cMonths.forEach(({ y, m, n }) => {
@@ -650,6 +718,7 @@ function setActiveSeason(s){
   renderLeaderboard();
   renderPersonGrid();
   renderLogGrid();
+  if(currentTab===2) scrollLogToToday();
 }
 
 function setCompSeason(s){
@@ -696,15 +765,16 @@ function openMod(pi,key){
 function refreshList(){
   if(!MD)return;const ws=gw(MD.pi,MD.key);const el=document.getElementById('wl');
   if(!ws.length){el.innerHTML='<div class="empty">No workouts logged yet</div>';return;}
-  el.innerHTML=ws.map(w=>{const cc=w.cat||'other';return '<div class="wr"><span class="wp '+cc+'">'+CE[cc]+' '+CL[cc]+'</span><div class="wrpe" style="color:'+rc(w.rpe)+'">'+(w.rpe?'RPE '+w.rpe:'No RPE')+'</div><button class="wdel" onclick="deleteW('+w.id+','+MD.pi+',\''+MD.key+'\')">×</button></div>';}).join('');
+  el.innerHTML=ws.map(w=>{const cc=CE[catBase(w.cat)]?catBase(w.cat):'other';return '<div class="wr"><span class="wp '+cc+'">'+CE[cc]+' '+catLabel(w.cat||'other')+'</span><div class="wrpe" style="color:'+rc(w.rpe)+'">'+(w.rpe?'RPE '+w.rpe:'No RPE')+'</div><button class="wdel" onclick="deleteW('+w.id+','+MD.pi+',\''+MD.key+'\')">×</button></div>';}).join('');
 }
-function selCat(c){SCAT=c;['gym','run','other'].forEach(x=>{document.getElementById('cb-'+x).className='cb'+(x===c?' s'+x:'');});}
-function resetCats(){SCAT=null;['gym','run','other'].forEach(x=>{document.getElementById('cb-'+x).className='cb';});}
+function selCat(c){SCAT=c;CATS.forEach(x=>{document.getElementById('cb-'+x).className='cb'+(x===c?' s'+x:'');});document.getElementById('rs').classList.toggle('on',c==='run');if(c!=='run')selSub(null);}
+function selSub(s){SSUB=(s&&SSUB===s)?null:s;Object.keys(RUN_SUB).forEach(x=>document.getElementById('sb-'+x).classList.toggle('sel',x===SSUB));}
+function resetCats(){SCAT=null;CATS.forEach(x=>{document.getElementById('cb-'+x).className='cb';});document.getElementById('rs').classList.remove('on');selSub(null);}
 function buildRpe(){
   SRPE=null;const rp=document.getElementById('rp');rp.innerHTML='';
   for(let i=1;i<=10;i++){const b=document.createElement('button');b.className='rb';b.textContent=i;b.onclick=()=>{SRPE=i;rp.querySelectorAll('.rb').forEach((btn,j)=>{const v=j+1;btn.classList.toggle('sel',v===i);btn.style.background=v===i?rc(v):'';});};rp.appendChild(b);}
 }
-function addW(){if(!MD)return;insertW(MD.pi,MD.key,SRPE,SCAT);resetCats();buildRpe();}
+function addW(){if(!MD)return;const cat=(SCAT==='run'&&SSUB)?'run:'+SSUB:SCAT;insertW(MD.pi,MD.key,SRPE,cat);resetCats();buildRpe();}
 function closeMod(){document.getElementById('ov').classList.remove('open');}
 function bgClick(e){if(e.target===document.getElementById('ov'))closeMod();}
 
