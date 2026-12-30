@@ -572,14 +572,14 @@ function renderComp() {
   const byRpe = [...overall].sort((a, b) => b.rpe_sum - a.rpe_sum);
 
   const wTrophies = ['🥇','🥈','🥉'];
-  function overallSection(title, sub, sorted, maxVal, valFn, cdb_inner, fmtFn) {
+  function overallSection(title, sub, sorted, maxVal, valFn, cdb_inner, fmtFn, icons) {
     let s = '<div class="comp-section">';
     s += '<div class="comp-section-hdr"><div class="comp-section-title">' + title + '</div><div class="comp-section-sub">' + sub + '</div></div>';
     s += '<div style="padding-bottom:12px;">';
     sorted.slice(0,3).forEach((p, i) => {
       const v = valFn(p);
       const pct = Math.round(v / Math.max(valFn(sorted[0]), 1) * 100);
-      const trophy = i < 3 ? wTrophies[i] : '';
+      const trophy = i < 3 ? (icons || wTrophies)[i] : '';
       s += '<div style="display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:.5px solid var(--border);">'
         + '<div style="width:20px;text-align:center;font-size:' + (i<3?'15':'10') + 'px;color:var(--text2);flex-shrink:0;">' + (trophy||('#'+(i+1))) + '</div>'
         + '<div style="width:26px;height:26px;border-radius:50%;background:' + p.bg + ';color:' + p.color + ';display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;">' + p.l + '</div>'
@@ -664,6 +664,24 @@ function renderComp() {
   });
   const byPct  = [...soFar].sort((a, b) => b.pctDays - a.pctDays);
   const byRate = [...soFar].sort((a, b) => b.wsSoFar - a.wsSoFar);
+
+  // ── Solo days / skipped days: season to date, completed days only (today excluded until it's over) ──
+  const doneKeys = elapsedKeys.filter(k => k !== TS);
+  const solo = PERSONS.map(() => 0), skipped = PERSONS.map(() => 0);
+  doneKeys.forEach(k => {
+    const t = PERSONS.map((_, pi) => (cdb[dbk(pi, k)] || []).length > 0);
+    const n = t.filter(Boolean).length;
+    t.forEach((did, pi) => {
+      if (did && n === 1) solo[pi]++;     // trained, nobody else did
+      if (!did && n > 0) skipped[pi]++;   // rested while at least one other person trained
+    });
+  });
+  const social = PERSONS.map((p, pi) => ({ ...p, pi, solo: solo[pi], skipped: skipped[pi] }));
+  const bySolo = [...social].sort((a, b) => b.solo - a.solo);
+  const bySkip = [...social].sort((a, b) => b.skipped - a.skipped);
+  const notStarted = !elapsedKeys.length;
+  h += overallSection('🐺 Solo days', notStarted ? 'Season not started' : 'Only one who trained', bySolo, 1, p => p.solo, cdb);
+  h += overallSection('🛋️ Skipped days', notStarted ? 'Season not started' : 'Off while someone trained', bySkip, 1, p => p.skipped, cdb, null, ['#1','#2','#3']);
 
   h += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:-.5rem;">'
     + '<span style="font-size:12px;color:var(--text2);font-weight:500;">Consistency</span>'
