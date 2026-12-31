@@ -285,6 +285,7 @@ body{font-family:var(--f);background:var(--bg);color:var(--text);height:100vh;he
 
 <script>
 // ============================================================
+// Publishable key: safe to be public, it is meant for web pages. Never put a secret key here.
 const SUPABASE_URL = 'https://tjvptsblqkirzsljgpup.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_kF-FjPsSfEoptz7tpVjzcw_kaUUfTRE';
 // ============================================================
@@ -301,12 +302,17 @@ const PERSONS = [
   {name:'William',  l:'W',  color:'#ff6b35', bg:'#ffe8df'},
   {name:'Joakim',   l:'J',  color:'#64d2ff', bg:'#e0f8ff'},
 ];
-const SEASONS = {
-  1: { label: 'Season 1', sub: 'Jun–Aug 2026',  months: [{y:2026,m:5,n:'June'},{y:2026,m:6,n:'July'},{y:2026,m:7,n:'August'}] },
-  2: { label: 'Season 2', sub: 'Sep–Nov 2026',  months: [{y:2026,m:8,n:'September'},{y:2026,m:9,n:'October'},{y:2026,m:10,n:'November'}] },
-  3: { label: 'Season 3', sub: 'Dec–Feb 2026/27',months: [{y:2026,m:11,n:'December'},{y:2027,m:0,n:'January'},{y:2027,m:1,n:'February'}] },
-  4: { label: 'Season 4', sub: 'Mar–May 2027',  months: [{y:2027,m:2,n:'March'},{y:2027,m:3,n:'April'},{y:2027,m:4,n:'May'}] },
-};
+// Seasons are 3-month blocks from June 2026 and are generated automatically, so no yearly edits are needed.
+const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const SEASON_WORDS = { 5: 'Summer', 8: 'Autumn', 11: 'Winter', 2: 'Spring' };
+function makeSeason(n) {
+  const months = [0, 1, 2].map(i => { const t = 5 + 3 * (n - 1) + i; return { y: 2026 + Math.floor(t / 12), m: t % 12, n: MONTH_NAMES[t % 12] }; });
+  const a = months[0], c = months[2];
+  return { label: 'Season ' + n + ' · ' + SEASON_WORDS[a.m], sub: a.n.slice(0, 3) + '–' + c.n.slice(0, 3) + ' ' + (a.y === c.y ? a.y : a.y + '/' + String(c.y).slice(2)), months };
+}
+function seasonNumberFor(dt) { return Math.max(1, Math.floor(((dt.getFullYear() - 2026) * 12 + dt.getMonth() - 5) / 3) + 1); }
+const SEASONS = {};
+for (let n = 1; n <= seasonNumberFor(new Date()); n++) SEASONS[n] = makeSeason(n);
 // Default season = the one containing today's date (before season 1 → first, after the last → last)
 function seasonForDate(dt){
   const y=dt.getFullYear(),m=dt.getMonth();
@@ -343,8 +349,9 @@ function cnt(pi){return Object.entries(db).filter(([k])=>k.startsWith(pi+'_')).r
 function catCnt(pi,cat){return Object.entries(db).filter(([k])=>k.startsWith(pi+'_')).reduce((t,[,a])=>t+a.filter(w=>w.cat===cat).length,0);}
 
 // ── Supabase ──
+// New-style keys go in the apikey header only; they are not JWTs, so no Authorization header.
 async function sbF(path,opts={}){
-  return fetch(SUPABASE_URL+path,{...opts,headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=representation',...(opts.headers||{})}});
+  return fetch(SUPABASE_URL+path,{...opts,headers:{'apikey':SUPABASE_KEY,'Content-Type':'application/json','Prefer':'return=representation',...(opts.headers||{})}});
 }
 async function loadAll(){
   setSS('spin');
@@ -678,10 +685,11 @@ function renderComp() {
   });
   const social = PERSONS.map((p, pi) => ({ ...p, pi, solo: solo[pi], skipped: skipped[pi] }));
   const bySolo = [...social].sort((a, b) => b.solo - a.solo);
-  const bySkip = [...social].sort((a, b) => b.skipped - a.skipped);
+  // Skipped days ranks active members only (at least 1 workout this season), so people at zero don't crowd out the mid bracket
+  const bySkip = social.filter(p => overall[p.pi].ws_count > 0).sort((a, b) => b.skipped - a.skipped);
   const notStarted = !elapsedKeys.length;
   h += overallSection('🐺 Solo days', notStarted ? 'Season not started' : 'Only one who trained', bySolo, 1, p => p.solo, cdb);
-  h += overallSection('🛋️ Skipped days', notStarted ? 'Season not started' : 'Off while someone trained', bySkip, 1, p => p.skipped, cdb, null, ['#1','#2','#3']);
+  h += overallSection('🛋️ Skipped days', notStarted ? 'Season not started' : !bySkip.length ? 'No active members yet' : 'Off while others trained (actives)', bySkip, 1, p => p.skipped, cdb, null, ['#1','#2','#3']);
 
   h += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:-.5rem;">'
     + '<span style="font-size:12px;color:var(--text2);font-weight:500;">Consistency</span>'
